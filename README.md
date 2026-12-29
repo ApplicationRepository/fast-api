@@ -1,93 +1,77 @@
 # fast-api
 
+FastAPI 示例项目，内置 GitLab CI/CD 流水线（lint → test → build → deploy）。
 
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 目录结构
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.batx.asia/administrator/fast-api.git
-git branch -M main
-git push -uf origin main
+app/
+├── main.py          # FastAPI 应用工厂
+├── api/routes.py    # 路由：健康检查 + items 示例 CRUD（内存存储）
+└── core/config.py   # 配置（pydantic-settings，支持 APP_ 前缀环境变量 / .env）
+tests/test_api.py    # 接口测试
+main.py              # 本地开发入口（PyCharm 可直接运行）
+Dockerfile           # 生产镜像
+.gitlab-ci.yml       # CI/CD 流水线
 ```
 
-## Integrate with your tools
+## 本地开发
 
-* [Set up project integrations](https://gitlab.batx.asia/administrator/fast-api/-/settings/integrations)
+```bash
+.venv/bin/pip install -r requirements-dev.txt
 
-## Collaborate with your team
+python main.py                 # 开发模式（热重载），或：
+.venv/bin/uvicorn app.main:app --reload
+```
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- API 文档：http://127.0.0.1:8000/docs
+- 健康检查：http://127.0.0.1:8000/api/v1/health
 
-## Test and Deploy
+```bash
+.venv/bin/ruff check .         # 代码检查
+.venv/bin/ruff format .        # 格式化
+.venv/bin/pytest --cov=app     # 测试 + 覆盖率
+```
 
-Use the built-in continuous integration in GitLab.
+## GitLab CI/CD
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+### 流水线阶段
 
-***
+| 阶段 | 内容 | 触发条件 |
+| --- | --- | --- |
+| lint | ruff 检查 + 格式校验 | 每次 push |
+| test | pytest + 覆盖率（GitLab MR 内显示） | 每次 push |
+| build | 构建 Docker 镜像，推送到 GitLab Container Registry | main 分支 / tag |
+| deploy | SSH 到目标服务器拉镜像并重启容器 | main 分支，**手动触发** |
 
-# Editing this README
+### 接入步骤
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+1. 在 GitLab 上新建空项目，把本仓库推上去：
 
-## Suggestions for a good README
+   ```bash
+   git remote add origin git@gitlab.com:<你的命名空间>/fast-api.git
+   git push -u origin main
+   ```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+2. lint / test / build 使用 gitlab.com 共享 Runner 即可直接跑通；
+   自建 GitLab 需确保有带 `docker` 标签能力的 Runner（build 阶段用 dind）。
+3. 镜像推送到项目自带的 Container Registry（`Settings → Packages & Registries` 确认已启用），
+   无需额外配置凭据，CI 内置 `CI_REGISTRY_*` 变量。
+4. **部署阶段**需要在 `Settings → CI/CD → Variables` 配置：
 
-## Name
-Choose a self-explaining name for your project.
+   | 变量 | 说明 |
+   | --- | --- |
+   | `SSH_PRIVATE_KEY` | 部署私钥（勾选 Protected / Masked） |
+   | `DEPLOY_HOST` | 目标服务器地址 |
+   | `DEPLOY_USER` | SSH 用户名 |
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+   目标服务器需已安装 Docker。不用 SSH 部署的话，改写 deploy 阶段即可
+   （如 K8s `kubectl set image`、云厂商 CLI 等）。
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### 本地验证 Docker 镜像
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+docker build -t fast-api .
+docker run --rm -p 8000:8000 fast-api
+curl http://127.0.0.1:8000/api/v1/health
+```

@@ -1,0 +1,14 @@
+.venv
+.git
+.gitlab-ci.yml
+.idea
+tests
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+coverage.xml
+report.xml
+.env
+README.md
