@@ -1,11 +1,9 @@
-# GitLab CI/CD：lint → test → build（镜像推送 Nexus）→ gitops（ArgoCD 自动部署到 k3s）
-# 仅手动触发：页面 Run pipeline / API / 触发器令牌；push 不创建流水线
+# GitLab CI/CD：单作业流水线，手动触发一次即自动完成 校验 → 测试 → 构建推送 → GitOps 部署
+# 触发方式：页面 Run pipeline / API / 触发器令牌；push 不创建流水线
+# 部署链路：镜像推送 Nexus → gitops 回写清单 → ArgoCD 自动同步到 k3s
 
 stages:
-  - lint
-  - test
-  - build
-  - gitops
+  - deploy
 
 workflow:
   rules:
@@ -20,8 +18,10 @@ variables:
   DOCKER_IMAGE_NAME: docker/gitlab/fast-api
   GITOPS_REPO: http://172.29.185.125:8195/administrator/fast-api.git
   GITOPS_MANIFEST: deploy/k8s/fast-api.yaml
+  DOCKER_BUILDKIT: "0"
 
-default:
+build-and-deploy:
+  stage: deploy
   image: python:3.13-slim
   interruptible: true
   timeout: 30m
@@ -32,44 +32,27 @@ default:
         - requirements-dev.txt
     paths:
       - .cache/pip
-  before_script:
-    - pip install -r requirements-dev.txt
-
-# ---------- 代码检查 ----------
-lint:
-  stage: lint
-  script:
-    - ruff check .
-    - ruff format --check .
-
-# ---------- 单元测试 + 覆盖率 ----------
-test:
-  stage: test
-  script:
-    - pytest --cov=app --cov-report=term --cov-report=xml --junitxml=report.xml
-  coverage: '/TOTAL.*\s+(\d+%)$/'
-  artifacts:
-    when: always
-    reports:
-      junit: report.xml
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage.xml
-
-# ---------- 构建镜像并推送 Nexus（复用宿主 Docker，无需 DinD） ----------
-build:
-  stage: build
-  image: docker:27
-  before_script: []
-  cache: {}
-  variables:
-    DOCKER_BUILDKIT: "0"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
   script:
+    - echo "===== 1/4 代码校验 (ruff) ====="
+    - pip install -r requirements-dev.txt
+    - ruff check .
+    - ruff format --check .
+    - echo "===== 2/4 单元测试 (pytest) ====="
+    - pytest --cov=app --cov-report=term --cov-report=xml --junitxml=report.xml
+    - echo "===== 3/4 构建镜像并推送 Nexus ====="
     - test -n "$DOCKER_REGISTRY_USERNAME" || { echo "DOCKER_REGISTRY_USERNAME 未设置"; exit 1; }
     - test -n "$DOCKER_REGISTRY_PASSWORD" || { echo "DOCKER_REGISTRY_PASSWORD 未设置"; exit 1; }
+    - |
+      apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates git
+      docker --version >/dev/null 2>&1 || {
+        curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-24.0.9.tgz | tar -xz -C /tmp
+        mv /tmp/docker/docker /usr/local/bin/docker
+        chmod +x /usr/local/bin/docker
+        rm -rf /tmp/docker
+      }
     - IMAGE="$DOCKER_REGISTRY_URL/$DOCKER_IMAGE_NAME"
     - SHA_IMAGE="$IMAGE:$CI_COMMIT_SHA"
     - echo "$DOCKER_REGISTRY_PASSWORD" | docker login "$DOCKER_REGISTRY_URL" -u "$DOCKER_REGISTRY_USERNAME" --password-stdin
@@ -77,21 +60,8 @@ build:
     - docker push "$SHA_IMAGE"
     - docker push "$IMAGE:latest"
     - echo "Pushed $SHA_IMAGE"
-
-# ---------- GitOps：回写镜像 tag，ArgoCD 检测后自动部署 ----------
-gitops:
-  stage: gitops
-  image: alpine:3.20
-  before_script: []
-  cache: {}
-  needs:
-    - build
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
-  script:
+    - echo "===== 4/4 GitOps 回写清单 (ArgoCD 随后自动部署) ====="
     - test -n "$GITOPS_PAT" || { echo "GITOPS_PAT 未设置"; exit 1; }
-    - apk add --no-cache git
     - git config user.name "GitOps Bot"
     - git config user.email "gitops@batx.asia"
     - 'sed -i -E "s#(image: ${DOCKER_REGISTRY_URL}/${DOCKER_IMAGE_NAME}:).*#\1${CI_COMMIT_SHA}#" "$GITOPS_MANIFEST"'
@@ -103,3 +73,10 @@ gitops:
     - git add "$GITOPS_MANIFEST"
     - 'git commit -m "chore(gitops): deploy ${CI_COMMIT_SHA} [skip ci]"'
     - git push "http://oauth2:${GITOPS_PAT}@${GITOPS_REPO#http://}" HEAD:main
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
