@@ -19,7 +19,7 @@ spec:
         - name: nexus-registry
       containers:
         - name: fast-api
-          image: repository.batx.asia/docker/gitlab/fast-api:75e35a7a5bcac475d58ca3b5cbb56839392db0c7
+          image: repository.batx.asia/docker/gitlab/fast-api:864d0f4820ef105f6ed671b46d08cd3c172ff387
           imagePullPolicy: Always
           ports:
             - name: http
