@@ -20,6 +20,9 @@ Dockerfile           # 生产镜像
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
 
+# 启用 Git 钩子（提交时自动修复+格式化，提交/推送前跑测试，与 CI 一致）
+.venv/bin/pre-commit install -t pre-commit -t pre-push
+
 python main.py                 # 开发模式（热重载），或：
 .venv/bin/uvicorn app.main:app --reload
 ```
@@ -31,7 +34,12 @@ python main.py                 # 开发模式（热重载），或：
 .venv/bin/ruff check .         # 代码检查
 .venv/bin/ruff format .        # 格式化
 .venv/bin/pytest --cov=app     # 测试 + 覆盖率
+.venv/bin/pre-commit run --all-files   # 手动跑一遍全部钩子
 ```
+
+Git 钩子由 pre-commit 框架管理（配置在 `.pre-commit-config.yaml`，随仓库共享）：
+commit 时自动 `ruff check --fix` + `ruff format` 暂存文件并跑测试；
+push 前再跑一次测试。跳过钩子：`git commit --no-verify` / `git push --no-verify`。
 
 ## GitLab CI/CD
 

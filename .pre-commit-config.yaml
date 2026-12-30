@@ -1,0 +1,30 @@
+# pre-commit 框架配置（随仓库版本控制，团队共享）
+# 启用：pip install -r requirements-dev.txt && pre-commit install -t pre-commit -t pre-push
+# 手动全量检查：pre-commit run --all-files
+# 使用项目 .venv 里的 ruff/pytest，保证与 CI 版本、配置完全一致
+
+repos:
+  - repo: local
+    hooks:
+      # 自动修复暂存 Python 文件的 lint 问题（导入排序、未用导入等）
+      - id: ruff-check
+        name: ruff check --fix
+        entry: .venv/bin/ruff check --fix
+        language: system
+        types: [python]
+
+      # 自动格式化暂存 Python 文件（Black 兼容风格，行宽等见 pyproject.toml）
+      - id: ruff-format
+        name: ruff format
+        entry: .venv/bin/ruff format
+        language: system
+        types: [python]
+
+      # 提交与推送前跑测试，与 CI 一致；失败则阻止提交/推送
+      - id: pytest
+        name: pytest
+        entry: .venv/bin/pytest -q
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
