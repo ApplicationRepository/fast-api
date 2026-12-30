@@ -1,17 +1,10 @@
-# GitLab CI/CD：单作业流水线，双重手动确认
-# 触发方式：页面 Run pipeline / API / 触发器令牌 创建流水线（push 不创建）
-# 流水线创建后作业处于 manual 状态，需在流水线页面点 ▶（或 API play）才执行
+# GitLab CI/CD：单作业流水线，手动确认部署
+# push 到 main / tag 自动创建流水线，作业处于 manual 状态，点 ▶（或 API play）才执行
+# Run pipeline / API / 触发器令牌也可创建流水线
 # 执行内容：校验 → 测试 → 构建推送 Nexus → gitops 回写清单 → ArgoCD 自动同步到 k3s
 
 stages:
   - deploy
-
-workflow:
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_PIPELINE_SOURCE == "api"'
-    - if: '$CI_PIPELINE_SOURCE == "trigger"'
-    - when: never
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
