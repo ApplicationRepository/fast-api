@@ -2,7 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter
 
-router = APIRouter(tags=['接口管理'])
+router = APIRouter(tags=["接口管理"])
 
 
 @router.get(path="/health")
