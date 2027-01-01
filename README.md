@@ -67,26 +67,27 @@ uv run pytest                  # 验证后提交 pyproject.toml + uv.lock
 | --- | --- | --- |
 | check | uv sync + ruff 校验 + pytest 覆盖率 | 每次 push / 手动触发 |
 | build | 构建 Docker 镜像推送 GHCR（ghcr.io） | main / tag，使用内置 GITHUB_TOKEN，无需配置凭据 |
-| deploy | GitOps 清单回写，ArgoCD 随后同步 | `environment: production` 审批闸门 |
+| deploy | SSH 到服务器：拉新镜像 → 重启容器 → 健康检查 | `environment: production` 审批闸门 |
 
-### 启用手动审批（等效 GitLab when: manual）
+### 启用手动审批
 
 仓库 **Settings → Environments → New environment** 创建 `production`，
 勾选 **Required reviewers** 添加审批人。此后 deploy 作业自动暂停，
 在 Actions 运行页面点 **Review deployments** 批准后才执行。
 
-### 可选：GitOps 回写
+### 部署配置（Settings → Secrets and variables → Actions → Secrets）
 
-在 **Settings → Secrets and variables → Actions** 配置：
+| Secret | 说明 |
+| --- | --- |
+| `SSH_HOST` | 服务器公网 IP / 域名 |
+| `SSH_USER` | SSH 用户名 |
+| `SSH_PRIVATE_KEY` | 部署私钥（对应公钥放服务器 `~/.ssh/authorized_keys`） |
+| `SSH_PORT` | 可选，默认 22 |
+| `GHCR_TOKEN` | 可选；镜像为 private 时提供有 `read:packages` 权限的 PAT，public 则不用 |
 
-| 类型 | 名称 | 说明 |
-| --- | --- | --- |
-| Variable | `GITOPS_REPO` | GitOps 仓库 HTTPS 地址（需 GitHub runner 可访问） |
-| Variable | `GITOPS_MANIFEST` | 清单路径，默认 `deploy/k8s/fast-api.yaml` |
-| Secret | `GITOPS_PAT` | 有推送权限的 PAT |
-
-未配置时 deploy 跳过回写，仅提示镜像地址（check/build 不受影响）。
-注意：内网 GitOps/Nexus 公网 runner 不可达，如需保留内网链路请改用 self-hosted runner。
+服务器要求：已安装 Docker 和 curl，8000 端口对外放行（或用 nginx 反代）。
+部署失败（健康检查 30 秒未通过）作业会标红并打印容器日志；
+回滚可在 Actions 里对旧提交 Re-run 部署作业。
 
 ### 本地验证 Docker 镜像
 
