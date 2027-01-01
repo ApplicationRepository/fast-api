@@ -1,0 +1,92 @@
+# GitHub Actions CI/CD：check → build（推送 GHCR）→ deploy（environment 审批闸门）
+# 手动部署：在仓库 Settings → Environments 创建 production 并配置 Required reviewers，
+# deploy 作业会暂停等待审批（等效 GitLab 的 when: manual）。
+# GitOps 回写为可选：配置 vars.GITOPS_REPO / vars.GITOPS_MANIFEST / secrets.GITOPS_PAT 后启用。
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: 校验 + 测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest --cov=app --cov-report=xml --junitxml=report.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            report.xml
+            coverage.xml
+
+  build:
+    name: 构建镜像推送 GHCR
+    needs: check
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: 计算小写镜像名（GHCR 要求）
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
+
+  deploy:
+    name: 部署（GitOps 回写，ArgoCD 同步）
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: 回写 GitOps 清单
+        env:
+          GITOPS_REPO: ${{ vars.GITOPS_REPO }}
+          GITOPS_MANIFEST: ${{ vars.GITOPS_MANIFEST }}
+          GITOPS_PAT: ${{ secrets.GITOPS_PAT }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          if [ -z "$GITOPS_REPO" ] || [ -z "$GITOPS_PAT" ]; then
+            echo "未配置 GITOPS_REPO / GITOPS_PAT，跳过回写。"
+            echo "镜像已推送 GHCR，可手动部署：docker pull ${IMAGE,,}:${GITHUB_SHA}"
+            exit 0
+          fi
+          MANIFEST="${GITOPS_MANIFEST:-deploy/k8s/fast-api.yaml}"
+          git clone --depth 1 "https://x-access-token:${GITOPS_PAT}@${GITOPS_REPO#https://}" /tmp/gitops
+          cd /tmp/gitops
+          sed -i -E "s#(image: ${IMAGE,,}:).*#\1${GITHUB_SHA}#" "$MANIFEST"
+          if git diff --quiet -- "$MANIFEST"; then
+            echo "镜像 tag 未变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "GitOps Bot"
+          git config user.email "gitops@users.noreply.github.com"
+          git add "$MANIFEST"
+          git commit -m "chore(gitops): deploy ${GITHUB_SHA} [skip ci]"
+          git push origin HEAD:main

@@ -14,7 +14,7 @@ main.py              # 本地开发入口（PyCharm 可直接运行）
 pyproject.toml       # 项目元数据 + 直接依赖（含 dev 依赖组）+ ruff/pytest 配置
 uv.lock              # 完整依赖锁（uv 自动生成，勿手改，须提交）
 Dockerfile           # 生产镜像（uv sync --no-dev）
-.gitlab-ci.yml       # CI/CD 流水线
+.github/workflows/ci-cd.yml  # GitHub Actions CI/CD
 .pre-commit-config.yaml  # Git 钩子规则（随仓库共享）
 ```
 
@@ -59,23 +59,34 @@ uv sync                        # 本地环境与锁精确同步（多余的包�
 uv run pytest                  # 验证后提交 pyproject.toml + uv.lock
 ```
 
-## GitLab CI/CD
+## GitHub Actions CI/CD
 
-单作业流水线 `build-and-deploy`，**手动确认部署**：
+工作流 `.github/workflows/ci-cd.yml`，三个作业：**check → build → deploy**
 
-- push 到 main / tag 自动创建流水线，作业停在 ▶ manual 状态
-- 在流水线页面点 ▶（或 Run pipeline / API 触发后点 ▶）才执行：
-  1. ruff 校验 + 格式检查
-  2. pytest + 覆盖率（报告展示在 MR / 流水线页）
-  3. 构建 Docker 镜像，推送 Nexus（`repository.batx.asia`）
-  4. 回写 GitOps 清单镜像 tag，ArgoCD 自动同步到 k3s
+| 作业 | 内容 | 说明 |
+| --- | --- | --- |
+| check | uv sync + ruff 校验 + pytest 覆盖率 | 每次 push / 手动触发 |
+| build | 构建 Docker 镜像推送 GHCR（ghcr.io） | main / tag，使用内置 GITHUB_TOKEN，无需配置凭据 |
+| deploy | GitOps 清单回写，ArgoCD 随后同步 | `environment: production` 审批闸门 |
 
-需在 `Settings → CI/CD → Variables` 配置：
+### 启用手动审批（等效 GitLab when: manual）
 
-| 变量 | 说明 |
-| --- | --- |
-| `DOCKER_REGISTRY_USERNAME` / `DOCKER_REGISTRY_PASSWORD` | Nexus 镜像仓库凭据 |
-| `GITOPS_PAT` | GitOps 仓库的推送令牌 |
+仓库 **Settings → Environments → New environment** 创建 `production`，
+勾选 **Required reviewers** 添加审批人。此后 deploy 作业自动暂停，
+在 Actions 运行页面点 **Review deployments** 批准后才执行。
+
+### 可选：GitOps 回写
+
+在 **Settings → Secrets and variables → Actions** 配置：
+
+| 类型 | 名称 | 说明 |
+| --- | --- | --- |
+| Variable | `GITOPS_REPO` | GitOps 仓库 HTTPS 地址（需 GitHub runner 可访问） |
+| Variable | `GITOPS_MANIFEST` | 清单路径，默认 `deploy/k8s/fast-api.yaml` |
+| Secret | `GITOPS_PAT` | 有推送权限的 PAT |
+
+未配置时 deploy 跳过回写，仅提示镜像地址（check/build 不受影响）。
+注意：内网 GitOps/Nexus 公网 runner 不可达，如需保留内网链路请改用 self-hosted runner。
 
 ### 本地验证 Docker 镜像
 
