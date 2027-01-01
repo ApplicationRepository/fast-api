@@ -1,5 +1,0 @@
-# 运行时直接依赖（源文件）。修改后重新编译锁文件：
-#   .venv/bin/pip-compile requirements.in -o requirements.txt --strip-extras --no-header --no-annotate --no-emit-index-url
-fastapi==0.170.1
-uvicorn[standard]==0.58.0
-pydantic-settings==2.16.4

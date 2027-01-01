@@ -7,7 +7,9 @@ stages:
   - deploy
 
 variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+  UV_LINK_MODE: "copy"
+  UV_PYTHON_DOWNLOADS: "never"
   DOCKER_REGISTRY_URL: repository.batx.asia
   DOCKER_IMAGE_NAME: docker/gitlab/fast-api
   GITOPS_REPO: http://172.29.185.125:8195/administrator/fast-api.git
@@ -22,10 +24,10 @@ build-and-deploy:
   cache:
     key:
       files:
-        - requirements.txt
-        - requirements-dev.txt
+        - pyproject.toml
+        - uv.lock
     paths:
-      - .cache/pip
+      - .cache/uv
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
@@ -34,11 +36,12 @@ build-and-deploy:
   allow_failure: false # manual 作业未执行时流水线显示 blocked，而不是直接通过
   script:
     - echo "===== 1/4 代码校验 (ruff) ====="
-    - pip install -r requirements-dev.txt
-    - ruff check .
-    - ruff format --check .
+    - pip install uv==0.14.0
+    - uv sync --frozen
+    - uv run ruff check .
+    - uv run ruff format --check .
     - echo "===== 2/4 单元测试 (pytest) ====="
-    - pytest --cov=app --cov-report=term --cov-report=xml --junitxml=report.xml
+    - uv run pytest --cov=app --cov-report=term --cov-report=xml --junitxml=report.xml
     - echo "===== 3/4 构建镜像并推送 Nexus ====="
     - test -n "$DOCKER_REGISTRY_USERNAME" || { echo "DOCKER_REGISTRY_USERNAME 未设置"; exit 1; }
     - test -n "$DOCKER_REGISTRY_PASSWORD" || { echo "DOCKER_REGISTRY_PASSWORD 未设置"; exit 1; }

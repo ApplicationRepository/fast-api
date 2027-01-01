@@ -9,14 +9,13 @@ dependencies = [
     "pydantic-settings==2.16.4",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "httpx==0.29.0",
     "ruff==0.17.8",
     "pre-commit==4.7.0",
-    "pip-tools==7.7.0",
 ]
 
 [build-system]
