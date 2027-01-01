@@ -1,0 +1,9 @@
+# 开发直接依赖（源文件）。修改后重新编译锁文件：
+#   .venv/bin/pip-compile requirements-dev.in -o requirements-dev.txt --strip-extras --no-header --no-annotate --no-emit-index-url
+-r requirements.in
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0
+ruff==0.17.8
+pre-commit==4.7.0
+pip-tools==7.7.0

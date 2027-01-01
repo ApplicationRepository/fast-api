@@ -41,6 +41,20 @@ Git 钩子由 pre-commit 框架管理（配置在 `.pre-commit-config.yaml`，�
 commit 时自动 `ruff check --fix` + `ruff format` 暂存文件并跑测试；
 push 前再跑一次测试。跳过钩子：`git commit --no-verify` / `git push --no-verify`。
 
+## 依赖管理（完整锁定）
+
+直接依赖写在 `requirements.in` / `requirements-dev.in`（`==` 固定版本），
+用 pip-tools 编译出含**全部间接依赖**的锁文件 `requirements.txt` / `requirements-dev.txt`，
+Docker 构建与 CI 直接安装锁文件，任何环境 100% 复现。
+
+```bash
+# 升级依赖：改 .in 里的版本号，然后重新编译两个锁文件
+.venv/bin/pip-compile requirements.in -o requirements.txt --strip-extras --no-header --no-annotate --no-emit-index-url
+.venv/bin/pip-compile requirements-dev.in -o requirements-dev.txt --strip-extras --no-header --no-annotate --no-emit-index-url
+.venv/bin/pip install -r requirements-dev.txt   # 同步本地环境
+.venv/bin/pytest                                # 验证后提交 .in 与锁文件
+```
+
 ## GitLab CI/CD
 
 ### 流水线阶段
