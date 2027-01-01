@@ -19,6 +19,7 @@ from app.core.context import current_user_id_var
 LOGIN_LIMIT = "5/minute"
 WRITE_LIMIT = "30/minute"
 READ_LIMIT = "120/minute"
+DEFAULT_LIMIT = "60/minute"  # 无专项限额的接口（如 health）显式使用
 
 
 def get_client_ip(request: Request) -> str:
@@ -44,10 +45,12 @@ def _storage_uri() -> str:
 
 limiter = Limiter(
     key_func=get_client_ip,
-    default_limits=["60/minute"],
+    default_limits=[DEFAULT_LIMIT],
     storage_uri=_storage_uri(),
     key_prefix=f"{settings.cache_prefix}:ratelimit",
-    headers_enabled=True,
+    # 必须关闭：slowapi 头注入不兼容 pydantic 返回值与嵌套路由（会 500）；
+    # Retry-After 由 429 统一处理器提供
+    headers_enabled=False,
     retry_after="60",
     enabled=settings.rate_limit_enabled,
     swallow_errors=True,

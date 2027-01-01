@@ -19,6 +19,17 @@ def limited_client(client: TestClient):
     limiter.enabled = old_enabled
 
 
+def test_login_success_with_limiter_enabled(limited_client: TestClient):
+    # 回归：开启限流时成功登录必须 200（slowapi 头注入与 pydantic 返回值不兼容曾致 500）
+    from tests.conftest import TEST_PASSWORD, TEST_USERNAME
+
+    resp = limited_client.post(
+        "/api/v1/auth/login", json={"username": TEST_USERNAME, "password": TEST_PASSWORD}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["data"]["accessToken"]
+
+
 def test_login_brute_force_blocked(limited_client: TestClient):
     for _ in range(5):
         resp = limited_client.post(
