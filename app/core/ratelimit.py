@@ -1,0 +1,62 @@
+"""接口限流（slowapi + Redis，计数 key 复用项目前缀规范）。
+
+策略：登录 5/分（按 IP，防爆破）；写 30/分、读 120/分（按用户）；全局兜底 60/分（按 IP）。
+超限返回 429 统一 {code, msg, data} 格式 + Retry-After 头。
+Redis 不可用时 fail-open（swallow_errors），不影响业务。
+"""
+
+from urllib.parse import quote_plus
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+
+from app.core.config import settings
+from app.core.context import current_user_id_var
+
+LOGIN_LIMIT = "5/minute"
+WRITE_LIMIT = "30/minute"
+READ_LIMIT = "120/minute"
+
+
+def get_client_ip(request: Request) -> str:
+    """真实客户端 IP：流量经 OpenResty 反代，取 X-Forwarded-For 第一跳。"""
+    xff = request.headers.get("X-Forwarded-For")
+    if xff:
+        return xff.split(",")[0].strip()
+    return get_remote_address(request)
+
+
+def user_or_ip(request: Request) -> str:
+    """已认证按用户计数，未认证按 IP。"""
+    user_id = current_user_id_var.get()
+    return f"user:{user_id}" if user_id is not None else f"ip:{get_client_ip(request)}"
+
+
+def _storage_uri() -> str:
+    return (
+        f"redis://:{quote_plus(settings.redis_password)}"
+        f"@{settings.redis_host}:{settings.redis_port}/{settings.redis_db}"
+    )
+
+
+limiter = Limiter(
+    key_func=get_client_ip,
+    default_limits=["60/minute"],
+    storage_uri=_storage_uri(),
+    key_prefix=f"{settings.cache_prefix}:ratelimit",
+    headers_enabled=True,
+    retry_after="60",
+    enabled=settings.rate_limit_enabled,
+    swallow_errors=True,
+)
+
+
+async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        content={"code": 429, "msg": "请求过于频繁，请稍后再试", "data": {"retryAfter": 60}},
+        headers={"Retry-After": "60"},
+    )

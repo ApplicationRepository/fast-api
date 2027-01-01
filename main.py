@@ -6,4 +6,5 @@
 import uvicorn
 
 if __name__ == "__main__":
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True)
+    # access_log 关闭：请求日志由应用中间件以 JSON 输出，避免 uvicorn 明文重复
+    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True, access_log=False)

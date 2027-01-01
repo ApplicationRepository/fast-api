@@ -22,6 +22,41 @@ spec:
           env:
             - name: TZ
               value: Asia/Shanghai
+            - name: APP_DB_HOST
+              value: "172.18.0.1" # docker 网桥网关，k3s Pod 可达 MySQL
+            - name: APP_DB_PORT
+              value: "3306"
+            - name: APP_DB_USER
+              value: fast_api
+            - name: APP_DB_NAME
+              value: fast_api
+            - name: APP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fast-api-db
+                  key: password
+            - name: APP_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: fast-api-auth
+                  key: secret-key
+            - name: APP_REDIS_HOST
+              value: "172.18.0.1"
+            - name: APP_REDIS_PORT
+              value: "6379"
+            - name: APP_REDIS_DB
+              value: "0"
+            - name: APP_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fast-api-redis
+                  key: password
+            - name: APP_CACHE_PREFIX
+              value: "fast-api:prod"
+            # CORS 白名单：空数组=不启用；前端域名确定后填入，如 '["https://admin.batx.asia"]'
+            # 注意：内层是 JSON（字符串必须双引号），外层 YAML 用单引号包裹
+            - name: APP_CORS_ORIGINS
+              value: '[]'
           ports:
             - containerPort: 8000
               name: http
