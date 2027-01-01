@@ -47,7 +47,9 @@ limiter = Limiter(
     key_func=get_client_ip,
     default_limits=[DEFAULT_LIMIT],
     storage_uri=_storage_uri(),
-    key_prefix=f"{settings.cache_prefix}:ratelimit",
+    # 项目前缀放最前：fast-api:环境:LIMITS:LIMITER/...（便于按项目 scan）
+    storage_options={"key_prefix": f"{settings.cache_prefix}:LIMITS"},
+    key_prefix="",  # LIMITS 命名空间已表明用途，不再加冗余段
     # 必须关闭：slowapi 头注入不兼容 pydantic 返回值与嵌套路由（会 500）；
     # Retry-After 由 429 统一处理器提供
     headers_enabled=False,

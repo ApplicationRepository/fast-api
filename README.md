@@ -132,8 +132,12 @@ users CRUD 接口：`GET/POST /api/v1/users`、`GET/PATCH/DELETE /api/v1/users/{
 - 写后失效：`await invalidate("items:*")`，自动拼全局前缀
 - **key 含用户维度**，防跨用户数据串读；TTL 由 `APP_CACHE_TTL_SECONDS` 控制（默认 60）
 - **项目前缀**（多项目共用 Redis 隔离）：`APP_CACHE_PREFIX`，规范 `项目名:环境`，
-  本地默认 `fast-api:dev`，k8s 注入 `fast-api:prod`；最终 key 形如 `fast-api:prod:items:1:list:1:10`，
-  查看本项目：`redis-cli --scan --pattern 'fast-api:prod:*'`
+  本地默认 `fast-api:dev`，k8s 注入 `fast-api:prod`。**所有 key 项目前缀在最前**：
+  - 缓存：`fast-api:prod:CACHE:v1:items:list:1:10`（`v1` 为缓存版本段）
+  - 限流：`fast-api:prod:LIMITS:LIMITER/<IP或user>/...`
+  - 查看本项目：`redis-cli --scan --pattern 'fast-api:prod:*'`
+- **缓存版本 bump**：响应结构变更时改 k8s 清单 `APP_CACHE_VERSION`（v1→v2）并 apply，
+  旧版本缓存自然全部失效（TTL 兜底），无需改代码重新构建
 - **写后失效**：POST/PATCH/DELETE 内 `await cache.delete_match("items:*")` / `"users:*"`
 - cashews 装饰器仅支持 async 端点；同步 CRUD 经 `anyio.to_thread.run_sync` 执行
 - Redis：服务器本机 `127.0.0.1:6379` + docker 网关 `172.18.0.1:6379`（k3s 用），**不暴露公网**；

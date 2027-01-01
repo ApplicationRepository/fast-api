@@ -22,7 +22,7 @@ def test_cached_global_prefix_and_override(client: TestClient):
     async def run():
         await global_fn(1)
         await custom_fn(1)
-        assert await cashews_cache.get("fast-api:dev:demo:1") == 1
+        assert await cashews_cache.get("fast-api:dev:CACHE:v1:demo:1") == 1
         assert await cashews_cache.get("custom:demo:1") == 1
 
     asyncio.run(run())

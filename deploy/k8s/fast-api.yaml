@@ -53,6 +53,9 @@ spec:
                   key: password
             - name: APP_CACHE_PREFIX
               value: "fast-api:prod"
+            # 缓存版本：响应结构变更时 bump（v2...），旧缓存自然失效，无需改代码
+            - name: APP_CACHE_VERSION
+              value: "v1"
             # CORS 白名单：空数组=不启用；前端域名确定后填入，如 '["https://admin.batx.asia"]'
             # 注意：内层是 JSON（字符串必须双引号），外层 YAML 用单引号包裹
             - name: APP_CORS_ORIGINS

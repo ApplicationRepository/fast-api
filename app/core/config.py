@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 60
     # 多项目共用 Redis 的 key 前缀：项目名:环境:（k8s 注入 fast-api:prod）
     cache_prefix: str = "fast-api:dev"
+    # 缓存版本段：响应结构变更时 bump（如 v2），旧缓存自然全部失效
+    cache_version: str = "v1"
 
     rate_limit_enabled: bool = True
 
