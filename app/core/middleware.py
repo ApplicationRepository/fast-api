@@ -11,6 +11,9 @@ logger = logging.getLogger("app.access")
 
 
 async def request_logging_middleware(request: Request, call_next) -> Response:
+    # 防御 slowapi 缺陷：存储故障被 swallow 后 view_rate_limit 未设置，
+    # 其装饰器求值该属性会抛 AttributeError 导致 500；预置 None 保证 fail-open
+    request.state.view_rate_limit = None
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
     start = time.perf_counter()
     response = await call_next(request)
