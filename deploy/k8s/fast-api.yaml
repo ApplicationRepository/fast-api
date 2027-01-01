@@ -15,18 +15,17 @@ spec:
       labels:
         app: fast-api
     spec:
-      imagePullSecrets:
-        - name: nexus-registry
       containers:
         - name: fast-api
-          image: repository.batx.asia/docker/gitlab/fast-api:1512bc967d0573ababd1c2d8f3ea1250addca697
-          imagePullPolicy: Always
-          ports:
-            - name: http
-              containerPort: 8000
+          image: ghcr.io/applicationrepository/fast-api:2baf687a00a7d0c4ccd5c297c58f1f312b465891
+          imagePullPolicy: IfNotPresent
           env:
             - name: TZ
               value: Asia/Shanghai
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
           readinessProbe:
             httpGet:
               path: /api/v1/health
@@ -57,7 +56,6 @@ spec:
   selector:
     app: fast-api
   ports:
-    - name: http
-      port: 8000
+    - port: 8000
       targetPort: http
       nodePort: 31883

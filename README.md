@@ -67,7 +67,7 @@ uv run pytest                  # 验证后提交 pyproject.toml + uv.lock
 | --- | --- | --- |
 | check | uv sync + ruff 校验 + pytest 覆盖率 | 每次 push / 手动触发 |
 | build | 构建 Docker 镜像推送 GHCR（ghcr.io） | main / tag，使用内置 GITHUB_TOKEN，无需配置凭据 |
-| deploy | SSH 到服务器：拉新镜像 → 重启容器 → 健康检查 | `environment: production` 审批闸门 |
+| deploy | SSH 到服务器：kubectl 更新 k3s 镜像 → 滚动发布 → 健康检查 | `environment: production` 审批闸门 |
 
 ### 启用手动审批
 
@@ -83,11 +83,11 @@ uv run pytest                  # 验证后提交 pyproject.toml + uv.lock
 | `SSH_USER` | SSH 用户名 |
 | `SSH_PRIVATE_KEY` | 部署私钥（对应公钥放服务器 `~/.ssh/authorized_keys`） |
 | `SSH_PORT` | 可选，默认 22 |
-| `GHCR_TOKEN` | 可选；镜像为 private 时提供有 `read:packages` 权限的 PAT，public 则不用 |
 
-服务器要求：已安装 Docker 和 curl，8000 端口对外放行（或用 nginx 反代）。
-部署失败（健康检查 30 秒未通过）作业会标红并打印容器日志；
-回滚可在 Actions 里对旧提交 Re-run 部署作业。
+运行时为 k3s `deployment/fast-api`（NodePort 31883，清单在 `deploy/k8s/fast-api.yaml`），
+域名 `fast-api.batx.asia` 经 OpenResty 反代到 31883。GHCR 镜像为 public，k3s 直接拉取。
+部署失败（滚动发布超时或健康检查不过）作业标红并打印 Pod 日志；
+回滚：`kubectl rollout undo deployment/fast-api`，或对旧提交 Re-run 部署作业。
 
 ### 本地验证 Docker 镜像
 
